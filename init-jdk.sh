@@ -82,7 +82,7 @@ DOWNLOAD_FILE="${JDK_DIR}/${BASE_NAME}.tar.gz"
 if [ ! -d "${DOWNLOAD_DIR}" ]; then
   if [ ! -f "${DOWNLOAD_FILE}" ]; then
     echo "Downloading from \"${DOWNLOAD_URL}\"..."
-    wget -q "${DOWNLOAD_URL}"
+    curl -fL --retry 3 -o "${DOWNLOAD_FILE}" "${DOWNLOAD_URL}"
   fi
 
   echo "Extracting archive..."

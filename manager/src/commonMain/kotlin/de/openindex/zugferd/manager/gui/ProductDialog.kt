@@ -378,7 +378,7 @@ private fun ProductFormGeneral(
                 value = value._defaultPricePerUnit,
                 requiredIndicator = true,
                 minPrecision = 2,
-                maxPrecision = 2,
+                maxPrecision = 15,
                 onValueChange = { newPrice ->
                     if (newPrice != null) {
                         onUpdate(

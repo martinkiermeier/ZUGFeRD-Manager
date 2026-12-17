@@ -45,6 +45,9 @@ import java.nio.charset.StandardCharsets
 import java.text.DateFormat
 import java.util.Locale
 import org.mustangproject.Invoice as _Invoice
+import java.math.BigDecimal
+import org.dom4j.DocumentHelper
+import org.dom4j.Element
 
 const val INVOICE_PROFILE = "EXTENDED"
 
@@ -139,10 +142,23 @@ fun Invoice.build(method: PaymentMethod): _Invoice =
 }*/
 
 actual fun Invoice.toXml(method: PaymentMethod): String {
+    // Nettosumme ohne Rundung berechnen
+    val unroundedNet = InvoiceTaxCalculator.calculateUnroundedNet(items)
+
+    // Umsatzsteuer aus ungerundeter Nettosumme berechnen
+    val calculatedVat = InvoiceTaxCalculator.calculateVat(
+        unroundedNet,
+        BigDecimal("19")
+    )
+
+    // Ergebnisse zur Kontrolle ausgeben
+    APP_LOGGER.info("Custom unrounded net: $unroundedNet")
+    APP_LOGGER.info("Custom calculated VAT: $calculatedVat")
+
+    // Ursprüngliche Rechnungserzeugung
     val transaction = build(
         method = method,
     )
-
     //val tradeSettlements = transaction.tradeSettlement ?: listOf<IZUGFeRDTradeSettlement>().toTypedArray()
     //APP_LOGGER.debug("TRADE SETTLEMENTS / ${tradeSettlements.size}")
     //if (transaction.sender == null) {
@@ -160,7 +176,19 @@ actual fun Invoice.toXml(method: PaymentMethod): String {
     val zf2p = CustomZUGFeRD2PullProvider()
     zf2p.profile = Profiles.getByName(INVOICE_PROFILE)
     zf2p.generateXML(transaction)
-    return String(zf2p.xml, StandardCharsets.UTF_8).trim()
+    val originalXml = String(
+        zf2p.xml,
+        StandardCharsets.UTF_8
+    ).trim()
+
+    val testXml = createTestXml(
+        originalXml = originalXml,
+        customVat = calculatedVat
+    )
+
+    APP_LOGGER.info("Custom XML generated successfully")
+
+    return testXml
 }
 
 /**
@@ -314,4 +342,62 @@ private class CustomZUGFeRD2PullProvider : ZUGFeRD2PullProvider() {
         xpath.selectNodes(doc)
             .forEach { node -> fixElement(node as Element) }
     }*/
+}
+private fun createTestXml(
+    originalXml: String,
+    customVat: BigDecimal
+): String {
+
+    val document = DocumentHelper.parseText(originalXml)
+
+    val namespaces = mapOf(
+        "ram" to "urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100"
+    )
+
+    fun findElement(xpath: String): Element {
+        val expression = document.createXPath(xpath)
+        expression.setNamespaceURIs(namespaces)
+
+        return expression.selectSingleNode(document) as? Element
+            ?: error("XML-Element nicht gefunden: $xpath")
+    }
+
+    val settlementPath =
+        "//ram:ApplicableHeaderTradeSettlement"
+
+    val totalsPath =
+        "$settlementPath/ram:SpecifiedTradeSettlementHeaderMonetarySummation"
+
+    // Steuerbetrag in der Steueraufschlüsselung
+    findElement(
+        "$settlementPath/ram:ApplicableTradeTax/ram:CalculatedAmount"
+    ).text = customVat.toPlainString()
+
+    // Gesamte Umsatzsteuer
+    findElement(
+        "$totalsPath/ram:TaxTotalAmount"
+    ).text = customVat.toPlainString()
+
+    // Nettobetrag aus der ursprünglichen XML übernehmen
+    val netAmount = BigDecimal(
+        findElement("$totalsPath/ram:TaxBasisTotalAmount").text
+    )
+
+    // Neue Bruttosumme berechnen
+    val grossAmount = netAmount.add(customVat)
+
+    findElement(
+        "$totalsPath/ram:GrandTotalAmount"
+    ).text = grossAmount.toPlainString()
+
+    // Vorauszahlungen berücksichtigen
+    val prepaidAmount = BigDecimal(
+        findElement("$totalsPath/ram:TotalPrepaidAmount").text
+    )
+
+    findElement(
+        "$totalsPath/ram:DuePayableAmount"
+    ).text = grossAmount.subtract(prepaidAmount).toPlainString()
+
+    return document.asXML()
 }

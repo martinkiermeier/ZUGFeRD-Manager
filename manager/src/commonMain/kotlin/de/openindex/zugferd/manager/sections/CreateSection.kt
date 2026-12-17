@@ -823,7 +823,7 @@ private fun ColumnScope.ItemForm(
                     ),
                     value = item.price,
                     minPrecision = 2,
-                    maxPrecision = 2,
+                    maxPrecision = 15,
                     requiredIndicator = true,
                     onValueChange = { newPrice ->
                         if (newPrice != null) {

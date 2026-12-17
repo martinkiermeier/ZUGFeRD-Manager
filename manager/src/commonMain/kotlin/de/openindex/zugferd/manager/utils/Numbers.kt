@@ -23,7 +23,7 @@ package de.openindex.zugferd.manager.utils
 
 expect fun Number.format(
     minPrecision: Int = 0,
-    maxPrecision: Int = 2,
+    maxPrecision: Int = 15,
     grouped: Boolean = false,
 ): String
 

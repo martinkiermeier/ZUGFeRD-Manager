@@ -1,0 +1,25 @@
+name: Build macOS
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install JetBrains Runtime
+        run: |
+          bash init-jdk.sh
+          source ./env.sh
+          chmod +x gradlew
+          ./gradlew bundle
+
+      - name: Upload macOS package
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZUGFeRD-Manager-macOS
+          path: manager/build/compose/binaries/main-release/
